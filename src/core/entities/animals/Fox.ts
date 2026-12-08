@@ -4,25 +4,35 @@ import { Animal } from '../Animal';
 import { WanderState } from '../../ai/states/WanderState';
 import { ChaseState } from '../../ai/states/ChaseState';
 import { RestState } from '../../ai/states/RestState';
+import { MateState } from '../../ai/states/MateState';
 
 export class Fox extends Animal {
+  public readonly speciesName: string = 'Zorro';
+
   public wanderState: WanderState;
   public chaseState: ChaseState;
   public restState: RestState;
-  public readonly speciesName: string = 'Zorro';
+  public mateState: MateState;
 
   private static sprite: HTMLImageElement | null = null;
 
   constructor(position: Vector2D) {
-    // Posición, Radio: 9, Velocidad: 12, Salud: 80, Biomas, isPredator: true, MaxEnergía: 100
-    super(position, 9, 12, 80, [BiomeType.FOREST, BiomeType.GRASSLAND], true, 100);
+    super(position, 9, 18, 80, [BiomeType.FOREST, BiomeType.GRASSLAND], true, 100);
 
-    // Inicializamos con energía variada para que no todos cacen al mismo segundo
+    
+    this.minReproductionAge = 80;          // Adulto a partir de ~1.5 días
+    this.reproductionEnergyThreshold = 85; // Requiere estar repleto (cacería reciente exitosa)
+    this.reproductionEnergyCost = 55;
+    this.reproductionCooldown = 50 + Math.random() * 20; // ~1 camada cada 1 o 2 días
+    this.maxAge = 400;                     // Vive hasta ~3.3 días simulados
+
+    this.energyDrainRate = 1.5;
     this.energy = 50 + Math.random() * 30;
 
     this.wanderState = new WanderState();
     this.chaseState = new ChaseState();
     this.restState = new RestState();
+    this.mateState = new MateState();
 
     this.changeState(this.wanderState);
 
@@ -32,13 +42,20 @@ export class Fox extends Animal {
     }
   }
 
+  public birthOffspring(): Fox {
+    const offset = new Vector2D((Math.random() - 0.5) * 30, (Math.random() - 0.5) * 30);
+    const baby = new Fox(this.position.add(offset));
+    baby.age = 0;
+    baby.energy = 55;
+    return baby;
+  }
+
   public draw(ctx: CanvasRenderingContext2D): void {
     if (!this.isAlive) return;
 
     ctx.save();
     ctx.imageSmoothingEnabled = false;
 
-    // 1. Dibujar Sprite o Fallback
     if (Fox.sprite && Fox.sprite.complete && Fox.sprite.naturalWidth > 0) {
       const spriteSize = 20;
       ctx.drawImage(
@@ -59,20 +76,22 @@ export class Fox extends Animal {
       ctx.stroke();
     }
 
-    // 2. Indicadores Visuales de Estado
-
-    // A. Cazando / Persiguiendo: Marcador rojo/amarillo
     if (this.currentState === this.chaseState) {
       ctx.fillStyle = '#f59e0b';
       ctx.font = 'bold 11px monospace';
       ctx.fillText('⚡', this.position.x - 4, this.position.y - 12);
     }
 
-    // B. Descansando por agotamiento
     if (this.currentState === this.restState) {
       ctx.fillStyle = '#38bdf8';
       ctx.font = 'bold 10px monospace';
       ctx.fillText('zZ', this.position.x + 6, this.position.y - 8);
+    }
+
+    // ❤️ Cortejo del Zorro
+    if (this.currentState === this.mateState) {
+      ctx.font = '12px sans-serif';
+      ctx.fillText('❤️', this.position.x - 5, this.position.y - 12);
     }
 
     ctx.restore();

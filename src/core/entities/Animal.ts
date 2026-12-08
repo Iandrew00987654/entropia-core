@@ -1,22 +1,33 @@
+// En core/entities/Animal.ts
 import { Vector2D } from '../math/Vector2D';
 import { Environment } from '../world/Environment';
 import { BiomeType } from '../world/Biome';
 import { Entity } from './Entity';
-import type { State } from '../ai/State';
+import  type  { State } from '../ai/State';
 
 export abstract class Animal extends Entity {
   public velocity: Vector2D;
   public speed: number;
   public health: number;
   public maxHealth: number;
+  public maxAge: number = 300;
 
   // Metabolismo
   public energy: number;
   public maxEnergy: number;
+  public energyDrainRate: number = 4;
 
   // Rol ecológico
   public isPredator: boolean = false;
   public allowedBiomes: BiomeType[] = [];
+
+  // --- 🧬 PARÁMETROS DE REPRODUCCIÓN ---
+  public reproductionCooldown: number = 0;        // Temporizador de espera (en segundos)
+  public minReproductionAge: number = 20;          // Edad mínima para ser fértil (segundos)
+  public reproductionEnergyCost: number = 40;     // Energía que consume parir/aparearse
+  public reproductionEnergyThreshold: number = 70;// Energía mínima requerida para cortejar
+  public mateTarget: Animal | null = null;        // Pareja actual que está buscando
+  public offspringQueue: Animal[] = [];           // Crías listas para ser agregadas al motor
 
   // Máquina de Estados
   public currentState: State<any> | null = null;
@@ -28,7 +39,7 @@ export abstract class Animal extends Entity {
     maxHealth: number,
     allowedBiomes: BiomeType[] = [],
     isPredator: boolean = false,
-    maxEnergy: number = 100,
+    maxEnergy: number = 100
   ) {
     super(position, radius);
     this.velocity = new Vector2D(0, 0);
@@ -51,7 +62,20 @@ export abstract class Animal extends Entity {
     }
   }
 
+  /**
+   * Comprueba si el animal está en condiciones biológicas óptimas para procrear.
+   */
+  public isReadyToMate(): boolean {
+    return (
+      this.isAlive &&
+      this.age >= this.minReproductionAge &&
+      this.energy >= this.reproductionEnergyThreshold &&
+      this.reproductionCooldown <= 0
+    );
+  }
+
   public update(deltaTime: number, environment: Environment, entities: Entity[]): void {
+    
     if (!this.isAlive) return;
 
     if (this.health <= 0) {
@@ -59,7 +83,16 @@ export abstract class Animal extends Entity {
       return;
     }
 
-    this.age += deltaTime; // ⏱️ Registro de longevidad
+    if (this.energy <= 0) {
+      this.takeDamage(6 * deltaTime);
+    }
+    
+    this.age += deltaTime;
+
+    // Reducir el tiempo de espera reproductivo
+    if (this.reproductionCooldown > 0) {
+      this.reproductionCooldown -= deltaTime;
+    }
 
     if (this.currentState) {
       this.currentState.update(this, deltaTime, environment, entities);
@@ -67,15 +100,11 @@ export abstract class Animal extends Entity {
 
     this.move(deltaTime);
   }
-  // 3. Consumo de energía con el tiempo
-
-  public energyDrainRate: number = 4;
 
   protected move(deltaTime: number): void {
     const directionMagnitude = this.velocity.multiply(this.speed * deltaTime);
     this.position = this.position.add(directionMagnitude);
-    
-    // Si el animal se está moviendo, consume energía
+
     if (this.velocity.x !== 0 || this.velocity.y !== 0) {
       this.energy = Math.max(0, this.energy - this.energyDrainRate * deltaTime);
     }
@@ -89,57 +118,48 @@ export abstract class Animal extends Entity {
     }
   }
 
-  /**
-   * Comprueba si un tipo de bioma es transitable para este animal.
-   */
   public isBiomeAllowed(biomeType: BiomeType): boolean {
-    if (this.allowedBiomes.length === 0) return true; // Si está vacío, puede ir a cualquier parte
+    if (this.allowedBiomes.length === 0) return true;
     return this.allowedBiomes.includes(biomeType);
   }
 
-  /**
-   * Control de confinamiento: evita bordes del mapa y biomas no permitidos.
-   * Evalúa los ejes X e Y por separado con predicción por radio.
-   * @returns true si hubo un rebote/colisión
-   */
   public keepInBoundsAndBiome(environment: Environment, deltaTime: number): boolean {
     let bounced = false;
 
     const stepX = this.velocity.x * this.speed * deltaTime;
     const stepY = this.velocity.y * this.speed * deltaTime;
 
-    // Margen de seguridad basado en el radio físico
     const marginX = this.velocity.x !== 0 ? Math.sign(this.velocity.x) * this.radius : 0;
     const marginY = this.velocity.y !== 0 ? Math.sign(this.velocity.y) * this.radius : 0;
 
-    // --- 1. Predicción en Eje X ---
     const nextX = this.position.x + stepX + marginX;
-    const probePosX = new Vector2D(nextX, this.position.y);
-    const cellX = environment.getCellFromWorldPos(probePosX);
-
-    const outOfBoundsX = nextX <= this.radius || nextX >= environment.width - this.radius;
+    const cellX = environment.getCellFromWorldPos(new Vector2D(nextX, this.position.y));
+    const outX = nextX <= this.radius || nextX >= environment.width - this.radius;
     const invalidBiomeX = !cellX || !this.isBiomeAllowed(cellX.biome.type);
 
-    if (outOfBoundsX || invalidBiomeX) {
+    if (outX || invalidBiomeX) {
       this.velocity = new Vector2D(-this.velocity.x, this.velocity.y);
       bounced = true;
     }
 
-    // --- 2. Predicción en Eje Y ---
     const nextY = this.position.y + stepY + marginY;
-    const probePosY = new Vector2D(this.position.x, nextY);
-    const cellY = environment.getCellFromWorldPos(probePosY);
-
-    const outOfBoundsY = nextY <= this.radius || nextY >= environment.height - this.radius;
+    const cellY = environment.getCellFromWorldPos(new Vector2D(this.position.x, nextY));
+    const outY = nextY <= this.radius || nextY >= environment.height - this.radius;
     const invalidBiomeY = !cellY || !this.isBiomeAllowed(cellY.biome.type);
 
-    if (outOfBoundsY || invalidBiomeY) {
+    if (outY || invalidBiomeY) {
       this.velocity = new Vector2D(this.velocity.x, -this.velocity.y);
       bounced = true;
     }
 
     return bounced;
   }
+
+  /**
+   * Método polimórfico: cada especie concreta (Rabbit, Fox)
+   * sabe instanciar una cría de su propia especie cerca de sus coordenadas.
+   */
+  public abstract birthOffspring(): Animal;
 
   public abstract draw(ctx: CanvasRenderingContext2D): void;
 }

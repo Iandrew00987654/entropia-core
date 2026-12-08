@@ -48,6 +48,16 @@ export class WanderState implements State<Animal> {
         }
       }
     }
+    if (agent.isReadyToMate() && !this.isOvercrowded(agent, entities) && (agent as any).mateState) {
+      const partner = this.findAvailableMate(agent, entities, environment);
+    if (partner && !this.isOvercrowded(partner, entities)) {
+      agent.mateTarget = partner;
+      partner.mateTarget = agent;
+      agent.changeState((agent as any).mateState);
+      partner.changeState((partner as any).mateState);
+      return;
+    }
+}
 
     // 4. Rutina de vagar
     this.wanderTimer -= deltaTime;
@@ -61,6 +71,31 @@ export class WanderState implements State<Animal> {
       this.wanderTimer = 0.5;
     }
   }
+  private findAvailableMate(agent: Animal, entities: Entity[], environment: Environment): Animal | null {
+  let nearest: Animal | null = null;
+  let minDist = 160; // Rango de visión para percibir feromonas / ver pareja
+
+  for (const entity of entities) {
+    // Misma especie, vivo, diferente instancia y listo para procrear
+    if (
+      entity !== agent &&
+      entity instanceof Animal &&
+      entity.speciesName === agent.speciesName &&
+      entity.isReadyToMate()
+    ) {
+      const cell = environment.getCellFromWorldPos(entity.position);
+      if (cell && agent.isBiomeAllowed(cell.biome.type)) {
+        const d = agent.distanceTo(entity);
+        if (d < minDist) {
+          minDist = d;
+          nearest = entity;
+        }
+      }
+    }
+    }
+  return nearest;
+  }
+  
 
   private hasNearbyThreat(agent: Animal, entities: Entity[]): boolean {
     for (const entity of entities) {
@@ -112,4 +147,29 @@ export class WanderState implements State<Animal> {
     }
     return nearest;
   }
+  /**
+ * Inhibición reproductiva: Si hay más de 3 congéneres en un radio cercano,
+ * el estrés demográfico frena la procreación en ese sector.
+ */
+private isOvercrowded(agent: Animal, entities: Entity[]): boolean {
+  let neighborsCount = 0;
+  const crowdRadius = 85;
+
+  for (const entity of entities) {
+    if (
+      entity !== agent &&
+      entity instanceof Animal &&
+      entity.speciesName === agent.speciesName &&
+      entity.isAlive
+    ) {
+      if (agent.distanceTo(entity) < crowdRadius) {
+        neighborsCount++;
+        if (neighborsCount >= 3) {
+          return true; // Demasiados individuos en la misma zona
+        }
+      }
+    }
+  }
+  return false;
+}
 }

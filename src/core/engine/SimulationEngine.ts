@@ -56,28 +56,41 @@ export class SimulationEngine {
     return null;
   }
 
-  public update(realDeltaTime: number): void {
-    const scaledDeltaTime = this.isPaused ? 0 : realDeltaTime * this.timeScale;
-    this.simulationTime += scaledDeltaTime;
+ // En core/engine/SimulationEngine.ts -> método update():
 
-    this.dayNightSystem.update(scaledDeltaTime);
+public update(realDeltaTime: number): void {
+  const scaledDeltaTime = this.isPaused ? 0 : realDeltaTime * this.timeScale;
+  this.simulationTime += scaledDeltaTime;
 
-    if (this.isPaused) return;
+  this.dayNightSystem.update(scaledDeltaTime);
 
-    for (let i = this.entities.length - 1; i >= 0; i--) {
-      const entity = this.entities[i]!;
+  if (this.isPaused) return;
 
-      if (!entity.isAlive) {
-        if (this.selectedEntity?.id === entity.id) {
-          // Si la entidad seleccionada muere, la mantenemos como referencia pero marcada
-        }
-        this.entities.splice(i, 1);
-        continue;
+  const newBorns: Entity[] = []; // Buffer temporal de crías
+
+  for (let i = this.entities.length - 1; i >= 0; i--) {
+    const entity = this.entities[i]!;
+
+    if (!entity.isAlive) {
+      this.entities.splice(i, 1);
+      continue;
+    }
+
+    entity.update(scaledDeltaTime, this.environment, this.entities);
+
+    // 👶 Si el animal acaba de concebir una cría, extraerla de su cola
+    if (entity instanceof Animal && entity.offspringQueue.length > 0) {
+      while (entity.offspringQueue.length > 0) {
+        newBorns.push(entity.offspringQueue.pop()!);
       }
-
-      entity.update(scaledDeltaTime, this.environment, this.entities);
     }
   }
+
+  // Incorporar los recién nacidos al mundo de manera segura
+  for (const child of newBorns) {
+    this.addEntity(child);
+  }
+}
 
   public draw(ctx: CanvasRenderingContext2D): void {
     // 1. Fondo del mundo
