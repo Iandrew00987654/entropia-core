@@ -3,33 +3,31 @@ import { Vector2D } from '../math/Vector2D';
 import { Environment } from '../world/Environment';
 import { BiomeType } from '../world/Biome';
 import { Entity } from './Entity';
-import  type  { State } from '../ai/State';
+import type { State } from '../ai/State';
+import { Plant } from './Plant';
 
 export abstract class Animal extends Entity {
   public velocity: Vector2D;
   public speed: number;
   public health: number;
   public maxHealth: number;
-  public maxAge: number = 300;
 
-  // Metabolismo
   public energy: number;
   public maxEnergy: number;
   public energyDrainRate: number = 4;
 
-  // Rol ecológico
   public isPredator: boolean = false;
   public allowedBiomes: BiomeType[] = [];
 
-  // --- 🧬 PARÁMETROS DE REPRODUCCIÓN ---
-  public reproductionCooldown: number = 0;        // Temporizador de espera (en segundos)
-  public minReproductionAge: number = 20;          // Edad mínima para ser fértil (segundos)
-  public reproductionEnergyCost: number = 40;     // Energía que consume parir/aparearse
-  public reproductionEnergyThreshold: number = 70;// Energía mínima requerida para cortejar
-  public mateTarget: Animal | null = null;        // Pareja actual que está buscando
-  public offspringQueue: Animal[] = [];           // Crías listas para ser agregadas al motor
+  // Reproducción y ciclo de vida
+  public reproductionCooldown: number = 0;
+  public minReproductionAge: number = 20;
+  public reproductionEnergyCost: number = 40;
+  public reproductionEnergyThreshold: number = 70;
+  public mateTarget: Animal | null = null;
+  public offspringQueue: Animal[] = [];
+  public maxAge: number = 300;
 
-  // Máquina de Estados
   public currentState: State<any> | null = null;
 
   constructor(
@@ -62,9 +60,6 @@ export abstract class Animal extends Entity {
     }
   }
 
-  /**
-   * Comprueba si el animal está en condiciones biológicas óptimas para procrear.
-   */
   public isReadyToMate(): boolean {
     return (
       this.isAlive &&
@@ -74,11 +69,34 @@ export abstract class Animal extends Entity {
     );
   }
 
+  // --- POLIMORFISMO DE DIETA Y CAZA ---
+  /**
+   * Determina si este animal puede alimentarse de esta planta.
+   */
+  public canEat(_plant: Plant): boolean {
+    return false; // Por defecto los carnívoros no comen plantas
+  }
+
+  /**
+   * Determina si este depredador puede dar caza a esta presa.
+   */
+  public canHunt(prey: Animal): boolean {
+    return this.isPredator && !prey.isPredator;
+  }
+
+  /**
+   * Evalúa si otro animal representa una amenaza letal directa.
+   */
+  public isThreat(other: Animal): boolean {
+    return other.isPredator && other.canHunt(this);
+  }
+
   public update(deltaTime: number, environment: Environment, entities: Entity[]): void {
-    
     if (!this.isAlive) return;
 
-    if (this.health <= 0) {
+    this.age += deltaTime;
+
+    if (this.age >= this.maxAge) {
       this.die();
       return;
     }
@@ -86,10 +104,12 @@ export abstract class Animal extends Entity {
     if (this.energy <= 0) {
       this.takeDamage(6 * deltaTime);
     }
-    
-    this.age += deltaTime;
 
-    // Reducir el tiempo de espera reproductivo
+    if (this.health <= 0) {
+      this.die();
+      return;
+    }
+
     if (this.reproductionCooldown > 0) {
       this.reproductionCooldown -= deltaTime;
     }
@@ -155,11 +175,6 @@ export abstract class Animal extends Entity {
     return bounced;
   }
 
-  /**
-   * Método polimórfico: cada especie concreta (Rabbit, Fox)
-   * sabe instanciar una cría de su propia especie cerca de sus coordenadas.
-   */
   public abstract birthOffspring(): Animal;
-
   public abstract draw(ctx: CanvasRenderingContext2D): void;
 }

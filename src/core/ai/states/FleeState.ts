@@ -40,14 +40,14 @@ export class FleeState implements State<Animal> {
     let minDist = this.fleeDistance;
 
     for (const entity of entities) {
-      if (entity instanceof Animal && entity.isPredator && entity.isAlive) {
+      if (entity !== agent && entity instanceof Animal && entity.isAlive && agent.isThreat(entity)) {
         const dist = agent.distanceTo(entity);
-        if (dist < minDist) {
-          minDist = dist;
-          nearest = entity;
-        }
-      }
+      if (dist < minDist) {
+        minDist = dist;
+        nearest = entity;
     }
+  }
+}
     return nearest;
   }
 }

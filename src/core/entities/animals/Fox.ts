@@ -17,7 +17,7 @@ export class Fox extends Animal {
   private static sprite: HTMLImageElement | null = null;
 
   constructor(position: Vector2D) {
-    super(position, 9, 18, 80, [BiomeType.FOREST, BiomeType.GRASSLAND], true, 100);
+    super(position, 9, 18, 80, [BiomeType.FOREST, BiomeType.GRASSLAND, BiomeType.DESERT, BiomeType.WETLAND], true, 100);
 
     
     this.minReproductionAge = 80;          // Adulto a partir de ~1.5 días
@@ -40,6 +40,10 @@ export class Fox extends Animal {
       Fox.sprite = new Image();
       Fox.sprite.src = '/sprites/zorro.png';
     }
+  }
+  public canHunt(prey: Animal): boolean {
+  // El zorro no puede derribar a un ciervo adulto
+    return !prey.isPredator && prey.speciesName !== 'Ciervo';
   }
 
   public birthOffspring(): Fox {

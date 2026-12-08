@@ -98,26 +98,46 @@ export class WanderState implements State<Animal> {
   
 
   private hasNearbyThreat(agent: Animal, entities: Entity[]): boolean {
-    for (const entity of entities) {
-      // 🛡️ CRUCIAL: 'entity !== agent' evita que el animal se asuste de sí mismo
-      if (entity !== agent && entity instanceof Animal && entity.isPredator && entity.isAlive) {
-        if (agent.distanceTo(entity) < 100) return true;
+  for (const entity of entities) {
+    if (entity !== agent && entity instanceof Animal && entity.isAlive) {
+      // Usa el filtro polimórfico de amenaza
+      if (agent.isThreat(entity)) {
+        if (agent.distanceTo(entity) < 115) return true;
       }
     }
-    return false;
   }
+  return false;
+}
 
-  private findNearestEdiblePlant(agent: Animal, entities: Entity[], environment: Environment): Plant | null {
-    let nearest: Plant | null = null;
-    let minDist = this.visionRadius;
+private findNearestEdiblePlant(agent: Animal, entities: Entity[], environment: Environment): Plant | null {
+  let nearest: Plant | null = null;
+  let minDist = this.visionRadius;
 
-    for (const entity of entities) {
-      if (entity instanceof Grass && entity.isAlive && entity.growth >= 0.4) {
-        const plantCell = environment.getCellFromWorldPos(entity.position);
-        if (!plantCell || !agent.isBiomeAllowed(plantCell.biome.type)) {
-          continue;
-        }
+  for (const entity of entities) {
+    if (entity instanceof Plant && entity.isAlive && agent.canEat(entity)) {
+      const plantCell = environment.getCellFromWorldPos(entity.position);
+      if (!plantCell || !agent.isBiomeAllowed(plantCell.biome.type)) {
+        continue;
+      }
 
+      const d = agent.distanceTo(entity);
+      if (d < minDist) {
+        minDist = d;
+        nearest = entity;
+      }
+    }
+  }
+  return nearest;
+}
+
+private findNearestPrey(agent: Animal, entities: Entity[], environment: Environment): Animal | null {
+  let nearest: Animal | null = null;
+  let minDist = 180;
+
+  for (const entity of entities) {
+    if (entity !== agent && entity instanceof Animal && entity.isAlive && agent.canHunt(entity)) {
+      const cell = environment.getCellFromWorldPos(entity.position);
+      if (cell && agent.isBiomeAllowed(cell.biome.type)) {
         const d = agent.distanceTo(entity);
         if (d < minDist) {
           minDist = d;
@@ -125,28 +145,9 @@ export class WanderState implements State<Animal> {
         }
       }
     }
-    return nearest;
   }
-
-  private findNearestPrey(agent: Animal, entities: Entity[], environment: Environment): Animal | null {
-    let nearest: Animal | null = null;
-    let minDist = 180; // Rango de visión para detectar presas
-
-    for (const entity of entities) {
-      // Busca herbívoros vivos que estén dentro de un bioma transitable para el zorro
-      if (entity !== agent && entity instanceof Animal && !entity.isPredator && entity.isAlive) {
-        const cell = environment.getCellFromWorldPos(entity.position);
-        if (cell && agent.isBiomeAllowed(cell.biome.type)) {
-          const d = agent.distanceTo(entity);
-          if (d < minDist) {
-            minDist = d;
-            nearest = entity;
-          }
-        }
-      }
-    }
-    return nearest;
-  }
+  return nearest;
+}
   /**
  * Inhibición reproductiva: Si hay más de 3 congéneres en un radio cercano,
  * el estrés demográfico frena la procreación en ese sector.

@@ -6,6 +6,9 @@ import { EatPlantState } from '../../ai/states/EatPlantState';
 import { FleeState } from '../../ai/states/FleeState';
 import { RestState } from '../../ai/states/RestState';
 import { MateState } from '../../ai/states/MateState';
+import { Plant } from '../Plant';
+import { Grass } from '../plants/Grass';
+import { Bush } from '../plants/Bush';
 
 export class Rabbit extends Animal {
   public readonly speciesName: string = 'Conejo';
@@ -19,7 +22,7 @@ export class Rabbit extends Animal {
   private static sprite: HTMLImageElement | null = null;
 
   constructor(position: Vector2D) {
-    super(position, 6, 22, 50, [BiomeType.GRASSLAND, BiomeType.FOREST], false, 100);
+    super(position, 6, 22, 50, [BiomeType.GRASSLAND, BiomeType.FOREST, BiomeType.WETLAND, BiomeType.TUNDRA], false, 100);
 
      // --- EQUILIBRIO DEMOGRÁFICO AJUSTADO ---
     this.minReproductionAge = 60;          // Tarda medio día en ser adulto fértil
@@ -44,6 +47,9 @@ export class Rabbit extends Animal {
       Rabbit.sprite.src = '/sprites/conejo.png';
     }
   }
+  public canEat(plant: Plant): boolean {
+  return plant.growth >= 0.4 && (plant instanceof Grass || plant instanceof Bush);
+}
 
   public birthOffspring(): Rabbit {
     // Generar la cría con un leve offset espacial (±12px)

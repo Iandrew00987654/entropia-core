@@ -108,18 +108,17 @@ export class ChaseState implements State<Animal> {
     let minDist = thresholdDist;
 
     for (const entity of entities) {
-      // Busca herbívoros vivos que no sean depredadores
-      if (entity instanceof Animal && !entity.isPredator && entity.isAlive) {
-        const cell = environment.getCellFromWorldPos(entity.position);
-        if (cell && agent.isBiomeAllowed(cell.biome.type)) {
-          const d = agent.distanceTo(entity);
-          if (d < minDist) {
-            minDist = d;
-            closest = entity;
-          }
-        }
+  if (entity !== agent && entity instanceof Animal && entity.isAlive && agent.canHunt(entity)) {
+    const cell = environment.getCellFromWorldPos(entity.position);
+    if (cell && agent.isBiomeAllowed(cell.biome.type)) {
+      const d = agent.distanceTo(entity);
+      if (d < minDist) {
+        minDist = d;
+        closest = entity;
       }
     }
+  }
+}
     return closest;
   }
 }
